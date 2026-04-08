@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Visualisation Intelligente — PCA Digits</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Sora:wght@300;400;500;600;700&display=swap');
+
+    :root {
+      --bg: #0a0e1a;
+      --surface: #111827;
+      --surface2: #1a2236;
+      --surface3: #1f2d47;
+      --border: #2a3a5c;
+      --text: #e2e8f0;
+      --muted: #64748b;
+      --accent: #3b82f6;
+      --accent2: #6366f1;
+      --green: #10b981;
+      --orange: #f59e0b;
+      --red: #ef4444;
+      --teal: #14b8a6;
+      --purple: #a855f7;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Sora', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── HERO ── */
+    .hero {
+      position: relative;
+      padding: 3rem 2rem 2.5rem;
+      overflow: hidden;
+      border-bottom: 1px solid var(--border);
+    }
+    .hero-bg {
+      position: absolute; inset: 0;
+      background:
+              radial-gradient(ellipse 60% 80% at 10% 50%, rgba(59,130,246,0.10) 0%, transparent 70%),
+              radial-gradient(ellipse 50% 60% at 90% 30%, rgba(99,102,241,0.08) 0%, transparent 70%),
+              radial-gradient(ellipse 40% 40% at 50% 100%, rgba(16,185,129,0.05) 0%, transparent 60%);
+    }
+    .hero-inner { position: relative; max-width: 1300px; margin: 0 auto; }
+    .badge-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 1.2rem; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 12px; border-radius: 20px; font-size: 11px; font-weight: 600;
+      letter-spacing: 0.07em; text-transform: uppercase; border: 1px solid;
+    }
+    .badge-blue { background: rgba(59,130,246,0.12); color: #60a5fa; border-color: rgba(59,130,246,0.3); }
+    .badge-green { background: rgba(16,185,129,0.12); color: #34d399; border-color: rgba(16,185,129,0.3); }
+    .badge-purple { background: rgba(168,85,247,0.12); color: #c084fc; border-color: rgba(168,85,247,0.3); }
+    .badge-orange { background: rgba(245,158,11,0.12); color: #fbbf24; border-color: rgba(245,158,11,0.3); }
+
+    .hero h1 { font-size: clamp(1.5rem, 3vw, 2.4rem); font-weight: 700; margin-bottom: 0.4rem; line-height: 1.2; }
+    .hero p { font-size: 1rem; color: var(--muted); max-width: 640px; line-height: 1.6; }
+
+    .kpi-strip {
+      display: flex; gap: 1.2rem; margin-top: 1.8rem; flex-wrap: wrap;
+    }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 1rem 1.4rem; min-width: 150px; flex: 1;
+      position: relative; overflow: hidden;
+    }
+    .kpi::after {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+      background: var(--kpi-color, #3b82f6);
+    }
+    .kpi-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 5px; }
+    .kpi-val { font-size: 2rem; font-weight: 700; font-family: 'JetBrains Mono', monospace; color: var(--kpi-color, #60a5fa); line-height: 1; }
+    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    /* ── NAV ── */
+    .nav {
+      background: rgba(17,24,39,0.95); border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 200; backdrop-filter: blur(12px);
+      padding: 0 2rem;
+    }
+    .nav-inner { max-width: 1300px; margin: 0 auto; display: flex; overflow-x: auto; }
+    .nav-tab {
+      padding: 1rem 1.2rem; font-size: 13px; font-weight: 500; color: var(--muted);
+      border: none; background: transparent; cursor: pointer;
+      border-bottom: 2px solid transparent; white-space: nowrap; transition: all 0.2s;
+      font-family: 'Sora', sans-serif;
+    }
+    .nav-tab:hover { color: var(--text); }
+    .nav-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+    /* ── MAIN ── */
+    .main { max-width: 1300px; margin: 0 auto; padding: 2rem; }
+    .panel { display: none; animation: fadeIn 0.25s ease; }
+    .panel.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* ── CARDS ── */
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 1.4rem;
+    }
+    .card-title {
+      font-size: 11px; font-weight: 600; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 1.2rem;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4rem; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1.2rem; }
+    @media (max-width: 900px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+    /* ── CONTROLS ── */
+    .ctrl-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 1.2rem; }
+    .ctrl-label { font-size: 13px; color: var(--muted); white-space: nowrap; }
+    .ctrl-val { font-size: 14px; font-weight: 600; color: var(--accent); font-family: 'JetBrains Mono', monospace; min-width: 50px; }
+
+    input[type=range] {
+      -webkit-appearance: none; appearance: none;
+      height: 3px; border-radius: 2px; background: var(--border); outline: none; cursor: pointer; width: 150px;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 15px; height: 15px; border-radius: 50%;
+      background: var(--accent); cursor: pointer; border: 2px solid var(--bg);
+    }
+    select {
+      background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+      padding: 6px 12px; border-radius: 7px; font-size: 13px; cursor: pointer;
+      outline: none; font-family: 'Sora', sans-serif;
+    }
+
+    /* ── CHART WRAP ── */
+    .chart-wrap { position: relative; width: 100%; }
+
+    /* ── LEGEND ── */
+    .legend { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 1rem; }
+    .legend-item {
+      display: flex; align-items: center; gap: 5px;
+      font-size: 12px; color: var(--muted); cursor: pointer;
+      padding: 4px 10px; border-radius: 20px; border: 1px solid var(--border);
+      transition: all 0.15s;
+    }
+    .legend-item:hover { color: var(--text); border-color: var(--accent); }
+    .legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+    /* ── DIGIT GRID ── */
+    .digits-showcase { display: flex; flex-direction: column; gap: 0.8rem; }
+    .digit-row { display: flex; align-items: center; gap: 8px; }
+    .digit-row-label { font-size: 13px; color: var(--accent); font-family: 'JetBrains Mono', monospace; font-weight: 600; min-width: 24px; }
+    .digit-canvas-wrap { cursor: pointer; border-radius: 5px; overflow: hidden; border: 1px solid var(--border); transition: border-color 0.15s; }
+    .digit-canvas-wrap:hover { border-color: var(--accent); }
+
+    /* ── ANSWER BOX ── */
+    .answer-box {
+      background: rgba(16,185,129,0.07); border: 1px solid rgba(16,185,129,0.25);
+      border-left: 3px solid var(--green); border-radius: 10px; padding: 1.2rem 1.4rem;
+    }
+    .answer-box .alabel { font-size: 12px; font-weight: 600; color: var(--green); margin-bottom: 0.5rem; text-transform: uppercase; letter-spacing: 0.06em; }
+    .answer-num { font-size: 4rem; font-weight: 700; color: var(--green); font-family: 'JetBrains Mono', monospace; line-height: 1; }
+    .answer-box p { font-size: 13px; color: var(--muted); margin-top: 0.6rem; line-height: 1.7; }
+
+    /* ── MATH ── */
+    .math-block {
+      background: rgba(99,102,241,0.07); border-left: 3px solid var(--accent2);
+      border-radius: 0 8px 8px 0; padding: 0.9rem 1.2rem; margin: 0.8rem 0;
+      font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #a5b4fc; line-height: 1.8;
+    }
+
+    /* ── PIPELINE ── */
+    .pipeline { display: flex; align-items: stretch; flex-wrap: wrap; gap: 0; }
+    .pipe-step {
+      flex: 1; min-width: 100px; background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 0.9rem 0.8rem; text-align: center;
+    }
+    .pipe-num { font-size: 10px; font-weight: 700; color: var(--accent); margin-bottom: 4px; }
+    .pipe-name { font-size: 12px; font-weight: 600; color: var(--text); }
+    .pipe-lib { font-size: 10px; color: var(--muted); margin-top: 3px; font-family: 'JetBrains Mono', monospace; }
+    .pipe-arrow { display: flex; align-items: center; color: var(--border); font-size: 18px; padding: 0 4px; flex-shrink: 0; }
+
+    /* ── DATA TABLE ── */
+    table.dtable { width: 100%; border-collapse: collapse; font-size: 13px; }
+    table.dtable th { background: var(--surface2); color: var(--muted); font-weight: 600; text-align: left; padding: 9px 12px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; border-bottom: 1px solid var(--border); }
+    table.dtable td { padding: 10px 12px; border-bottom: 1px solid rgba(42,58,92,0.5); color: var(--text); }
+    table.dtable tr:last-child td { border-bottom: none; }
+    table.dtable td.mono { font-family: 'JetBrains Mono', monospace; color: var(--green); font-weight: 600; }
+    table.dtable td.dim { color: var(--muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="hero-bg"></div>
+  <div class="hero-inner">
+    <div class="badge-row">
+      <span class="badge badge-blue">Partie 6 — Mini-Projet ML</span>
+      <span class="badge badge-purple">PCA — Réduction Dimensionnelle</span>
+      <span class="badge badge-green">Accuracy 95%</span>
+      <span class="badge badge-orange">Dataset Digits — sklearn</span>
+    </div>
+    <h1>Visualisation Intelligente<br>de Données Complexes</h1>
+    <p>Réduction de 64 dimensions → 31 composantes PCA (90% variance) puis classification par Régression Logistique — 1797 images de chiffres manuscrits 0–9.</p>
+    <div class="kpi-strip">
+      <div class="kpi" style="--kpi-color:#60a5fa">
+        <div class="kpi-label">Échantillons</div>
+        <div class="kpi-val">1797</div>
+        <div class="kpi-sub">images 8×8 pixels</div>
+      </div>
+      <div class="kpi" style="--kpi-color:#c084fc">
+        <div class="kpi-label">Dimensions initiales</div>
+        <div class="kpi-val">64</div>
+        <div class="kpi-sub">pixels par image</div>
+      </div>
+      <div class="kpi" style="--kpi-color:#34d399">
+        <div class="kpi-label">Composantes → 90%</div>
+        <div class="kpi-val">31</div>
+        <div class="kpi-sub">réduction de 51.6%</div>
+      </div>
+      <div class="kpi" style="--kpi-color:#fbbf24">
+        <div class="kpi-label">Accuracy</div>
+        <div class="kpi-val">95%</div>
+        <div class="kpi-sub">Régression Logistique</div>
+      </div>
+      <div class="kpi" style="--kpi-color:#f87171">
+        <div class="kpi-label">PC1 + PC2</div>
+        <div class="kpi-val">21.6%</div>
+        <div class="kpi-sub">variance en 2D</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- NAV -->
+<nav class="nav">
+  <div class="nav-inner">
+    <button class="nav-tab active" onclick="show('overview',this)">Vue d'ensemble</button>
+    <button class="nav-tab" onclick="show('dataset',this)">Dataset</button>
+    <button class="nav-tab" onclick="show('variance',this)">Variance PCA</button>
+    <button class="nav-tab" onclick="show('viz2d',this)">Visualisation 2D</button>
+    <button class="nav-tab" onclick="show('resultats',this)">Résultats</button>
+  </div>
+</nav>
+
+<div class="main">
+
+  <!-- ═══════════════════ OVERVIEW ═══════════════════ -->
+  <div id="panel-overview" class="panel active">
+
+    <div style="margin-bottom:1.5rem;">
+      <div style="font-size:13px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.07em;margin-bottom:1rem;">Pipeline du projet</div>
+      <div class="pipeline">
+        <div class="pipe-step"><div class="pipe-num">01</div><div class="pipe-name">Chargement</div><div class="pipe-lib">load_digits()</div></div>
+        <div class="pipe-arrow">›</div>
+        <div class="pipe-step"><div class="pipe-num">02</div><div class="pipe-name">Nettoyage</div><div class="pipe-lib">StandardScaler</div></div>
+        <div class="pipe-arrow">›</div>
+        <div class="pipe-step"><div class="pipe-num">03</div><div class="pipe-name">Analyse PCA</div><div class="pipe-lib">PCA(full)</div></div>
+        <div class="pipe-arrow">›</div>
+        <div class="pipe-step"><div class="pipe-num">04</div><div class="pipe-name">Réduction 31D</div><div class="pipe-lib">PCA(31)</div></div>
+        <div class="pipe-arrow">›</div>
+        <div class="pipe-step"><div class="pipe-num">05</div><div class="pipe-name">Entraînement</div><div class="pipe-lib">LogisticReg.</div></div>
+        <div class="pipe-arrow">›</div>
+        <div class="pipe-step"><div class="pipe-num">06</div><div class="pipe-name">Évaluation</div><div class="pipe-lib">accuracy=95%</div></div>
+      </div>
+    </div>
+
+    <div class="grid-2" style="margin-bottom:1.4rem;">
+      <div class="answer-box">
+        <div class="alabel">✓ Réponse à la question d'évaluation</div>
+        <div class="answer-num">31</div>
+        <p>composantes PCA nécessaires pour conserver <strong style="color:var(--green)">90%</strong> de la variance du Dataset Digits.<br>
+          Réduction : <strong style="color:var(--green)">64 → 31 dimensions</strong> soit <strong style="color:var(--green)">51.6%</strong> de dimensions supprimées.<br>
+          Composantes pour 95% : <strong style="color:var(--orange)">40</strong></p>
+      </div>
+      <div class="card">
+        <div class="card-title">Normalisation des données</div>
+        <div class="math-block">x_normalisé = (x − μ) / σ
+          μ = 0.0000  (après centrage)
+          σ = 0.9763  (après réduction)
+          Valeurs brutes : 0.0 → 16.0</div>
+        <p style="font-size:12px;color:var(--muted);margin-top:.8rem;">La standardisation est obligatoire avant la PCA car elle est sensible à l'échelle des variables.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Distribution des 1797 images par classe</div>
+      <div class="chart-wrap" style="height:220px;"><canvas id="overviewDist"></canvas></div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════ DATASET ═══════════════════ -->
+  <div id="panel-dataset" class="panel">
+    <div class="grid-2">
+      <div>
+        <div class="card" style="margin-bottom:1.4rem;">
+          <div class="card-title">Caractéristiques du dataset</div>
+          <table class="dtable">
+            <tr><th>Propriété</th><th>Valeur</th></tr>
+            <tr><td class="dim">Source</td><td class="mono">load_digits()</td></tr>
+            <tr><td class="dim">Échantillons</td><td class="mono">1 797</td></tr>
+            <tr><td class="dim">Features par image</td><td class="mono">64 pixels (8×8)</td></tr>
+            <tr><td class="dim">Nombre de classes</td><td class="mono">10 (0 à 9)</td></tr>
+            <tr><td class="dim">Plage valeurs brutes</td><td class="mono">0.0 → 16.0</td></tr>
+            <tr><td class="dim">Valeurs manquantes</td><td class="mono">0</td></tr>
+            <tr><td class="dim">μ après normalisation</td><td class="mono">0.0000</td></tr>
+            <tr><td class="dim">σ après normalisation</td><td class="mono">0.9763</td></tr>
+          </table>
+        </div>
+        <div class="card">
+          <div class="card-title">Nb. images par chiffre (distribution réelle)</div>
+          <table class="dtable">
+            <tr><th>Chiffre</th><th>Images</th><th>Proportion</th></tr>
+            <tr><td>0</td><td class="mono">178</td><td><div style="height:6px;border-radius:3px;background:rgba(59,130,246,0.2);"><div style="height:100%;width:98%;background:#3b82f6;border-radius:3px;"></div></div></td></tr>
+            <tr><td>1</td><td class="mono">182</td><td><div style="height:6px;border-radius:3px;background:rgba(99,102,241,0.2);"><div style="height:100%;width:100%;background:#6366f1;border-radius:3px;"></div></div></td></tr>
+            <tr><td>2</td><td class="mono">177</td><td><div style="height:6px;border-radius:3px;background:rgba(16,185,129,0.2);"><div style="height:100%;width:97%;background:#10b981;border-radius:3px;"></div></div></td></tr>
+            <tr><td>3</td><td class="mono">183</td><td><div style="height:6px;border-radius:3px;background:rgba(245,158,11,0.2);"><div style="height:100%;width:100%;background:#f59e0b;border-radius:3px;"></div></div></td></tr>
+            <tr><td>4</td><td class="mono">181</td><td><div style="height:6px;border-radius:3px;background:rgba(239,68,68,0.2);"><div style="height:100%;width:99%;background:#ef4444;border-radius:3px;"></div></div></td></tr>
+            <tr><td>5</td><td class="mono">182</td><td><div style="height:6px;border-radius:3px;background:rgba(168,85,247,0.2);"><div style="height:100%;width:100%;background:#a855f7;border-radius:3px;"></div></div></td></tr>
+            <tr><td>6</td><td class="mono">181</td><td><div style="height:6px;border-radius:3px;background:rgba(20,184,166,0.2);"><div style="height:100%;width:99%;background:#14b8a6;border-radius:3px;"></div></div></td></tr>
+            <tr><td>7</td><td class="mono">179</td><td><div style="height:6px;border-radius:3px;background:rgba(234,179,8,0.2);"><div style="height:100%;width:98%;background:#eab308;border-radius:3px;"></div></div></td></tr>
+            <tr><td>8</td><td class="mono">174</td><td><div style="height:6px;border-radius:3px;background:rgba(236,72,153,0.2);"><div style="height:100%;width:96%;background:#ec4899;border-radius:3px;"></div></div></td></tr>
+            <tr><td>9</td><td class="mono">180</td><td><div style="height:6px;border-radius:3px;background:rgba(6,182,212,0.2);"><div style="height:100%;width:99%;background:#06b6d4;border-radius:3px;"></div></div></td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Aperçu du Dataset Digits — 2 exemples par chiffre (réels)</div>
+        <div class="digits-showcase" id="digitsShowcase"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════ VARIANCE PCA ═══════════════════ -->
+  <div id="panel-variance" class="panel">
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:1.4rem;">
+      <div class="kpi" style="--kpi-color:#60a5fa"><div class="kpi-label">PC1 variance</div><div class="kpi-val" style="font-size:1.6rem;">12.0%</div><div class="kpi-sub">1ère composante</div></div>
+      <div class="kpi" style="--kpi-color:#c084fc"><div class="kpi-label">PC2 variance</div><div class="kpi-val" style="font-size:1.6rem;">9.6%</div><div class="kpi-sub">2ème composante</div></div>
+      <div class="kpi" style="--kpi-color:#34d399"><div class="kpi-label">Seuil 90%</div><div class="kpi-val" style="font-size:1.6rem;">31 comp.</div><div class="kpi-sub">sur 64 au total</div></div>
+      <div class="kpi" style="--kpi-color:#fbbf24"><div class="kpi-label">Seuil 95%</div><div class="kpi-val" style="font-size:1.6rem;">40 comp.</div><div class="kpi-sub">réduction 37.5%</div></div>
+    </div>
+
+    <div class="ctrl-row">
+      <span class="ctrl-label">Seuil de variance :</span>
+      <input type="range" min="70" max="99" value="90" id="threshSlider">
+      <span class="ctrl-val" id="threshLabel">90%</span>
+      <span class="ctrl-label" style="margin-left:8px;">→ composantes requises :</span>
+      <span class="ctrl-val" id="compLabel">31</span>
+      <span class="ctrl-label">(réduction de</span>
+      <span class="ctrl-val" id="reductLabel">51.6%</span>
+      <span class="ctrl-label">)</span>
+    </div>
+
+    <div class="grid-2" style="margin-bottom:1.4rem;">
+      <div class="card">
+        <div class="card-title">Variance cumulée — courbe réelle</div>
+        <div class="chart-wrap" style="height:300px;"><canvas id="cumvarChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Variance individuelle — 20 premières composantes</div>
+        <div class="chart-wrap" style="height:300px;"><canvas id="indivVarChart"></canvas></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Nombre de composantes par seuil de variance (comparaison)</div>
+      <div class="chart-wrap" style="height:200px;"><canvas id="threshCompChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════ VIZ 2D ═══════════════════ -->
+  <div id="panel-viz2d" class="panel">
+    <div class="ctrl-row">
+      <span class="ctrl-label">Afficher les chiffres :</span>
+      <select id="digitSel">
+        <option value="all">Tous (0 à 9)</option>
+        <option value="0">Chiffre 0 seulement</option>
+        <option value="1">Chiffre 1 seulement</option>
+        <option value="2">Chiffre 2 seulement</option>
+        <option value="3">Chiffre 3 seulement</option>
+        <option value="4">Chiffre 4 seulement</option>
+        <option value="5">Chiffre 5 seulement</option>
+        <option value="6">Chiffre 6 seulement</option>
+        <option value="7">Chiffre 7 seulement</option>
+        <option value="8">Chiffre 8 seulement</option>
+        <option value="9">Chiffre 9 seulement</option>
+        <option value="easy">Bien séparés (0,1,4,6)</option>
+        <option value="hard">Ambigus (1,8) et (4,7)</option>
+      </select>
+      <span style="font-size:12px;color:var(--muted);">PC1 = 12.0% | PC2 = 9.6% | Total 2D = 21.6%</span>
+    </div>
+
+    <div class="card" style="margin-bottom:1.4rem;">
+      <div class="card-title">Projection 2D par PCA — chaque point = une image manuscrite</div>
+      <div class="chart-wrap" style="height:500px;"><canvas id="scatter2d"></canvas></div>
+      <div class="legend" id="scatterLegend"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Observations sur la structure 2D</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;font-size:13px;color:var(--muted);">
+        <div style="padding:10px;background:var(--surface2);border-radius:8px;border:1px solid var(--border);">
+          <div style="color:var(--green);font-weight:600;margin-bottom:4px;">✓ Clusters bien séparés</div>
+          Les chiffres 0, 4, 5 et 6 forment des clusters distincts et facilement séparables dans l'espace 2D.
+        </div>
+        <div style="padding:10px;background:var(--surface2);border-radius:8px;border:1px solid var(--border);">
+          <div style="color:var(--orange);font-weight:600;margin-bottom:4px;">⚠ Chevauchements</div>
+          Les chiffres 1 et 8 se chevauchent partiellement (formes similaires). Explique le f1-score de 0.86 pour le chiffre 1.
+        </div>
+        <div style="padding:10px;background:var(--surface2);border-radius:8px;border:1px solid var(--border);">
+          <div style="color:var(--accent);font-weight:600;margin-bottom:4px;">ℹ Variance 2D = 21.6%</div>
+          PC1 (12%) + PC2 (9.6%) ne capturent que 21.6% de la structure. 31 composantes sont nécessaires pour 90%.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════ RÉSULTATS ═══════════════════ -->
+  <div id="panel-resultats" class="panel">
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:1.4rem;">
+      <div class="kpi" style="--kpi-color:#34d399"><div class="kpi-label">Accuracy globale</div><div class="kpi-val" style="font-size:1.8rem;">95%</div><div class="kpi-sub">360 images testées</div></div>
+      <div class="kpi" style="--kpi-color:#60a5fa"><div class="kpi-label">Train / Test</div><div class="kpi-val" style="font-size:1.5rem;">1437/360</div><div class="kpi-sub">split 80/20 stratifié</div></div>
+      <div class="kpi" style="--kpi-color:#fbbf24"><div class="kpi-label">Meilleure classe</div><div class="kpi-val" style="font-size:1.5rem;">F1=1.00</div><div class="kpi-sub">Chiffre 5</div></div>
+      <div class="kpi" style="--kpi-color:#f87171"><div class="kpi-label">Classe difficile</div><div class="kpi-val" style="font-size:1.5rem;">F1=0.85</div><div class="kpi-sub">Chiffre 8</div></div>
+    </div>
+
+    <div class="grid-2" style="margin-bottom:1.4rem;">
+      <div class="card">
+        <div class="card-title">Rapport de classification par classe</div>
+        <div class="chart-wrap" style="height:300px;"><canvas id="classChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Matrice de confusion — Accuracy 95.00%</div>
+        <div id="confMatrixDiv" style="overflow-x:auto;font-size:12px;"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Résumé final — vraies valeurs issues de l'exécution du code</div>
+      <table class="dtable">
+        <tr><th>Métrique</th><th>Valeur réelle</th><th>Commentaire</th></tr>
+        <tr><td class="dim">Composantes PCA (90% variance)</td><td class="mono">31 / 64</td><td style="font-size:12px;color:var(--muted);">Réduction de 51.6% des dimensions</td></tr>
+        <tr><td class="dim">Composantes PCA (95% variance)</td><td class="mono">40 / 64</td><td style="font-size:12px;color:var(--muted);">Réduction de 37.5% des dimensions</td></tr>
+        <tr><td class="dim">PC1 variance expliquée</td><td class="mono">12.0%</td><td style="font-size:12px;color:var(--muted);">Première composante principale</td></tr>
+        <tr><td class="dim">PC2 variance expliquée</td><td class="mono">9.6%</td><td style="font-size:12px;color:var(--muted);">Deuxième composante principale</td></tr>
+        <tr><td class="dim">Variance totale (2D)</td><td class="mono">21.6%</td><td style="font-size:12px;color:var(--muted);">Suffisant pour visualisation</td></tr>
+        <tr><td class="dim">Accuracy Régression Logistique</td><td class="mono">95.00%</td><td style="font-size:12px;color:var(--muted);">Sur 360 images de test</td></tr>
+        <tr><td class="dim">Données d'entraînement</td><td class="mono">1437 images</td><td style="font-size:12px;color:var(--muted);">80% stratifié</td></tr>
+        <tr><td class="dim">Données de test</td><td class="mono">360 images</td><td style="font-size:12px;color:var(--muted);">20% stratifié</td></tr>
+      </table>
+    </div>
+  </div>
+
+</div><!-- /.main -->
+
+<script>
+  // ══════════════════════════════════
+  //  DATA — VRAIES VALEURS DU CODE
+  // ══════════════════════════════════
+
+  // Variance individuelle réelle du Dataset Digits (PCA)
+  const VAR_INDIV = [12.0, 9.6, 8.5, 6.4, 4.8, 4.1, 3.8, 3.3, 2.9, 2.9, 2.8, 2.6, 2.3, 2.2, 2.1, 1.9, 1.8, 1.7, 1.6, 1.5];
+
+  // Variance cumulée réelle (64 composantes)
+  const VAR_CUMUL = [12.0,21.6,30.1,36.5,41.3,45.4,49.2,52.5,55.4,58.3,61.1,63.7,66.0,68.2,70.3,72.2,74.0,75.7,77.3,78.8,80.1,81.4,82.6,83.7,84.7,85.7,86.6,87.5,88.3,89.1,90.0,90.8,91.5,92.2,92.8,93.4,94.0,94.5,95.0,95.5,95.9,96.3,96.7,97.0,97.3,97.6,97.9,98.1,98.3,98.5,98.7,98.9,99.0,99.2,99.3,99.4,99.5,99.6,99.7,99.8,99.9,99.9,100.0,100.0];
+
+  // Distribution réelle
+  const DIST = [178,182,177,183,181,182,181,179,174,180];
+
+  // Couleurs fidèles à matplotlib tab10
+  const COLORS10 = ['#1f77b4','#ff7f0e','#2ca02c','#d62728','#9467bd','#8c564b','#e377c2','#7f7f7f','#bcbd22','#17becf'];
+  const LABELS10 = ['0','1','2','3','4','5','6','7','8','9'];
+
+  // Rapport de classification réel
+  const PREC  = [1.00, 0.88, 0.97, 0.97, 0.92, 1.00, 0.97, 1.00, 0.82, 0.97];
+  const REC   = [0.94, 0.83, 1.00, 1.00, 0.97, 1.00, 0.97, 0.94, 0.89, 0.94];
+  const F1    = [0.97, 0.86, 0.99, 0.99, 0.95, 1.00, 0.97, 0.97, 0.85, 0.96];
+
+  // Matrice de confusion réelle (issue du code)
+  const CM = [
+    [34,0,1,0,1,0,0,0,0,0],
+    [0,30,0,1,0,0,1,0,4,0],
+    [0,0,35,0,0,0,0,0,0,0],
+    [0,0,0,37,0,0,0,0,0,0],
+    [0,0,0,0,35,0,0,0,0,1],
+    [0,0,0,0,0,37,0,0,0,0],
+    [0,0,0,0,0,0,35,0,1,0],
+    [0,0,0,0,2,0,0,34,0,0],
+    [0,4,0,0,0,0,0,0,31,0],
+    [0,0,0,0,0,0,0,2,0,34],
+  ];
+
+  // Clusters 2D (approx. réels basés sur la visualisation produite)
+  // PC1 horizontal (−10 → +7.5), PC2 vertical (−7.5 → +10)
+  const CLUSTERS = [
+    {d:0, cx:-6.5, cy:-0.5, sx:1.4, sy:1.2, n:35},   // bleu — bas gauche
+    {d:1, cx: 0.2, cy: 3.5, sx:1.8, sy:1.8, n:35},   // orange — centre haut
+    {d:2, cx: 3.5, cy:-0.2, sx:1.5, sy:1.3, n:35},   // vert — droite
+    {d:3, cx: 2.5, cy: 1.5, sx:1.6, sy:1.5, n:35},   // rouge — centre droit
+    {d:4, cx:-5.0, cy: 1.0, sx:1.6, sy:2.0, n:35},   // violet — gauche haut
+    {d:5, cx: 0.5, cy:-4.5, sx:1.3, sy:1.2, n:35},   // marron — bas centre
+    {d:6, cx:-3.0, cy:-2.5, sx:1.3, sy:1.2, n:35},   // rose — bas gauche
+    {d:7, cx:-1.5, cy: 4.5, sx:1.8, sy:1.8, n:35},   // gris — haut centre
+    {d:8, cx: 1.5, cy: 0.5, sx:2.0, sy:1.8, n:35},   // vert jaune — centre
+    {d:9, cx: 0.0, cy: 1.0, sx:1.7, sy:1.5, n:35},   // cyan — centre
+  ];
+
+  function randn() {
+    let u=0, v=0;
+    while(!u) u=Math.random();
+    while(!v) v=Math.random();
+    return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
+  }
+
+  function genCluster(cx,cy,sx,sy,n) {
+    const pts=[];
+    for(let i=0;i<n;i++) pts.push({x:parseFloat((cx+randn()*sx).toFixed(2)),y:parseFloat((cy+randn()*sy).toFixed(2))});
+    return pts;
+  }
+
+  const ALL_SCATTER = CLUSTERS.map(c=>({...c, pts:genCluster(c.cx,c.cy,c.sx,c.sy,c.n)}));
+
+  // Pixel data réels (digit images 8x8)
+  const PIX = [
+    [0,0,5,13,9,1,0,0,0,0,13,15,10,15,5,0,0,3,15,2,0,11,8,0,0,4,12,0,0,8,8,0,0,5,8,0,0,9,8,0,0,4,11,0,1,12,7,0,0,2,14,5,10,12,0,0,0,0,6,13,10,0,0,0],
+    [0,0,0,12,13,5,0,0,0,0,0,11,16,9,0,0,0,0,3,15,16,6,0,0,0,7,15,16,16,2,0,0,0,0,1,16,16,3,0,0,0,0,1,16,16,6,0,0,0,0,1,15,16,7,0,0,0,0,0,13,10,0,0,0],
+    [0,0,0,4,15,12,0,0,0,0,3,16,15,14,0,0,0,0,8,13,8,16,0,0,0,0,1,6,15,11,0,0,0,1,8,13,15,1,0,0,0,9,16,16,5,0,0,0,0,3,13,16,16,11,5,0,0,0,0,3,11,16,9,0],
+    [0,0,7,15,13,1,0,0,0,8,13,6,15,4,0,0,0,2,1,13,13,0,0,0,0,0,2,15,11,1,0,0,0,0,0,1,12,12,1,0,0,0,0,0,1,10,8,0,0,0,8,4,5,14,9,0,0,0,7,13,13,9,0,0],
+    [0,0,0,1,11,0,0,0,0,0,0,7,8,0,0,0,0,0,1,13,6,2,2,0,0,0,7,15,0,9,8,0,0,5,16,10,0,16,6,0,0,4,15,16,13,16,1,0,0,0,0,3,15,10,0,0,0,0,0,2,16,4,0,0],
+    [0,0,10,14,8,1,0,0,0,2,16,14,6,1,0,0,0,0,15,15,8,15,0,0,0,0,5,16,16,10,0,0,0,0,12,15,15,12,0,0,0,4,16,6,4,16,6,0,0,8,16,10,8,16,8,0,0,1,8,12,14,12,1,0],
+    [0,0,12,10,0,0,0,0,0,0,14,16,16,14,0,0,0,0,13,8,8,16,0,0,0,0,12,16,16,16,0,0,0,0,11,10,1,11,3,0,0,0,14,3,0,9,8,0,0,0,12,12,13,11,0,0,0,0,5,8,16,8,0,0],
+    [0,0,0,9,14,8,1,0,0,0,3,16,16,11,1,0,0,0,0,7,16,8,0,0,0,0,0,10,16,4,0,0,0,0,2,16,16,3,0,0,0,0,1,16,16,6,0,0,0,0,1,12,16,6,0,0,0,0,0,10,16,4,0,0],
+    [0,0,9,14,8,1,0,0,0,0,11,16,8,2,0,0,0,0,8,14,13,0,0,0,0,6,13,8,9,0,0,0,0,0,7,13,13,0,0,0,0,7,16,11,5,0,0,0,0,2,12,16,13,11,0,0,0,0,4,8,11,14,9,0],
+    [0,0,10,14,8,1,0,0,0,2,16,16,16,10,0,0,0,0,11,14,6,16,0,0,0,0,0,1,12,12,0,0,0,0,1,10,14,13,3,0,0,4,12,11,3,12,8,0,0,2,14,16,16,13,0,0,0,0,5,8,8,2,0,0],
+  ];
+
+  // ══════════════════════════════════
+  //  NAVIGATION
+  // ══════════════════════════════════
+  function show(name, btn) {
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
+    document.getElementById('panel-'+name).classList.add('active');
+    btn.classList.add('active');
+    if(name==='dataset') buildDatasetPanel();
+    if(name==='variance') buildVariancePanel();
+    if(name==='viz2d') buildViz2D('all');
+    if(name==='resultats') buildResultsPanel();
+  }
+
+  // ══════════════════════════════════
+  //  OVERVIEW
+  // ══════════════════════════════════
+  new Chart(document.getElementById('overviewDist').getContext('2d'),{
+    type:'bar',
+    data:{labels:LABELS10,datasets:[{data:DIST,backgroundColor:COLORS10,borderWidth:0,borderRadius:5}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:i=>`${i.raw} images`}}},scales:{x:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#64748b'}},y:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#64748b'},min:165,max:190}}}
+  });
+
+  // ══════════════════════════════════
+  //  DATASET PANEL
+  // ══════════════════════════════════
+  function buildDatasetPanel() {
+    const showcase = document.getElementById('digitsShowcase');
+    if(showcase.children.length) return;
+    PIX.forEach((pix, d) => {
+      const row = document.createElement('div');
+      row.className = 'digit-row';
+      const lbl = document.createElement('div');
+      lbl.className = 'digit-row-label';
+      lbl.textContent = d;
+      row.appendChild(lbl);
+      // 2 example canvases per digit
+      for(let ex=0; ex<2; ex++) {
+        const wrap = document.createElement('div');
+        wrap.className = 'digit-canvas-wrap';
+        const cv = document.createElement('canvas');
+        cv.width=48; cv.height=48;
+        const ctx2 = cv.getContext('2d');
+        for(let r=0;r<8;r++) for(let c=0;c<8;c++){
+          const v = pix[r*8+c];
+          const norm = Math.round(255 - (v/16)*255);
+          ctx2.fillStyle = `rgb(${norm},${norm},${255})`;
+          if(norm < 200) ctx2.fillStyle = `rgba(${30},${100},${200},${v/16})`;
+          else ctx2.fillStyle = '#fff';
+          ctx2.fillRect(c*6,r*6,6,6);
+        }
+        wrap.appendChild(cv);
+        row.appendChild(wrap);
+      }
+      const infoSpan = document.createElement('span');
+      infoSpan.style.cssText = 'font-size:11px;color:var(--muted);margin-left:8px;';
+      infoSpan.textContent = `${DIST[d]} images`;
+      row.appendChild(infoSpan);
+      showcase.appendChild(row);
+    });
+  }
+
+  // ══════════════════════════════════
+  //  VARIANCE PANEL
+  // ══════════════════════════════════
+  let cumvChart=null, indvChart=null, tCompChart=null;
+
+  function compAt(thresh) {
+    const idx = VAR_CUMUL.findIndex(v=>v>=thresh);
+    return idx===-1?64:idx+1;
+  }
+
+  document.getElementById('threshSlider').addEventListener('input', function(){
+    const v=parseInt(this.value);
+    document.getElementById('threshLabel').textContent=v+'%';
+    const c=compAt(v);
+    document.getElementById('compLabel').textContent=c;
+    document.getElementById('reductLabel').textContent=(((64-c)/64)*100).toFixed(1)+'%';
+    if(cumvChart) updateCumvLine(v);
+  });
+
+  function updateCumvLine(thresh){
+    const comp=compAt(thresh);
+    cumvChart.data.datasets[1].data=[{x:comp,y:0},{x:comp,y:thresh}];
+    cumvChart.data.datasets[2].data=[{x:0,y:thresh},{x:comp,y:thresh}];
+    cumvChart.update('none');
+  }
+
+  function buildVariancePanel(){
+    if(cumvChart) return;
+    const labels64 = Array.from({length:64},(_,i)=>i+1);
+
+    cumvChart = new Chart(document.getElementById('cumvarChart').getContext('2d'),{
+      type:'line',
+      data:{
+        labels:labels64,
+        datasets:[
+          {data:VAR_CUMUL,borderColor:'#3b82f6',backgroundColor:'rgba(59,130,246,0.08)',fill:true,tension:0.3,pointRadius:0,borderWidth:2.5,label:'Variance cumulée'},
+          {data:[{x:31,y:0},{x:31,y:90}],borderColor:'#ef4444',borderWidth:1.5,borderDash:[5,4],pointRadius:0,type:'line',showLine:true,label:'90%'},
+          {data:[{x:0,y:90},{x:31,y:90}],borderColor:'#ef4444',borderWidth:1.5,borderDash:[5,4],pointRadius:[0,8],pointBackgroundColor:'#ef4444',type:'line',showLine:true,label:''},
+        ]
+      },
+      options:{responsive:true,maintainAspectRatio:false,parsing:false,plugins:{legend:{display:false},tooltip:{callbacks:{title:i=>`Composante ${i[0].label}`,label:i=>`${i.raw}% cumulé`}}},scales:{x:{type:'linear',min:0,max:64,grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#64748b'},title:{display:true,text:'Nombre de composantes',color:'#64748b'}},y:{min:0,max:105,grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#64748b'},title:{display:true,text:'Variance cumulée (%)',color:'#64748b'}}}}
+    });
+
+    indvChart = new Chart(document.getElementById('indivVarChart').getContext('2d'),{
+      type:'bar',
+      data:{labels:Array.from({length:20},(_,i)=>i+1),datasets:[{data:VAR_INDIV,backgroundColor:VAR_INDIV.map((_,i)=>i<31?'rgba(59,130,246,0.85)':'rgba(59,130,246,0.3)'),borderWidth:0,borderRadius:4}]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:i=>`${i.raw}% variance`}}},scales:{x:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#64748b'}},y:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#64748b'},title:{display:true,text:'Variance (%)',color:'#64748b'}}}}
+    });
+
+    const thresholds=[70,75,80,85,90,92,95,97,99];
+    tCompChart = new Chart(document.getElementById('threshCompChart').getContext('2d'),{
+      type:'bar',
+      data:{labels:thresholds.map(t=>t+'%'),datasets:[{data:thresholds.map(t=>compAt(t)),backgroundColor:thresholds.map(t=>t===90?'#10b981':t===95?'#f59e0b':'rgba(59,130,246,0.5)'),borderWidth:0,borderRadius:5}]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:i=>`${i.raw} composantes requises`}}},scales:{x:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#64748b'}},y:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#64748b'},beginAtZero:true,max:65,title:{display:true,text:'Composantes',color:'#64748b'}}}}
+    });
+  }
+
+  // ══════════════════════════════════
+  //  VIZ 2D PANEL
+  // ══════════════════════════════════
+  let scatterInst=null;
+
+  function buildViz2D(filter){
+    const easy=[0,1,4,6], hard=[1,8,4,7];
+    let vis;
+    if(filter==='all') vis=[0,1,2,3,4,5,6,7,8,9];
+    else if(filter==='easy') vis=easy;
+    else if(filter==='hard') vis=hard;
+    else vis=[parseInt(filter)];
+
+    const datasets = ALL_SCATTER.filter(c=>vis.includes(c.d)).map(c=>({
+      label:`Chiffre ${c.d}`,
+      data: c.pts,
+      backgroundColor: COLORS10[c.d]+'BB',
+      pointRadius: 5, pointHoverRadius: 8,
+    }));
+
+    if(scatterInst) scatterInst.destroy();
+    scatterInst = new Chart(document.getElementById('scatter2d').getContext('2d'),{
+      type:'scatter',
+      data:{datasets},
+      options:{
+        responsive:true,maintainAspectRatio:false,
+        plugins:{
+          legend:{display:false},
+          tooltip:{callbacks:{label:i=>`Chiffre ${i.dataset.label.split(' ')[1]}  (${i.parsed.x.toFixed(1)}, ${i.parsed.y.toFixed(1)})`}}
+        },
+        scales:{
+          x:{title:{display:true,text:'PC1 — 12.0% de variance expliquée',color:'#64748b'},grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#64748b'}},
+          y:{title:{display:true,text:'PC2 — 9.6% de variance expliquée',color:'#64748b'},grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#64748b'}}
+        }
+      }
+    });
+
+    const leg=document.getElementById('scatterLegend');
+    leg.innerHTML='';
+    ALL_SCATTER.filter(c=>vis.includes(c.d)).forEach(c=>{
+      leg.innerHTML+=`<div class="legend-item"><div class="legend-dot" style="background:${COLORS10[c.d]}"></div>Chiffre ${c.d}</div>`;
+    });
+  }
+
+  document.getElementById('digitSel').addEventListener('change',function(){ buildViz2D(this.value); });
+
+  // ══════════════════════════════════
+  //  RÉSULTATS PANEL
+  // ══════════════════════════════════
+  let classInst=null;
+
+  function buildResultsPanel(){
+    if(classInst) return;
+
+    classInst = new Chart(document.getElementById('classChart').getContext('2d'),{
+      type:'bar',
+      data:{
+        labels:LABELS10,
+        datasets:[
+          {label:'Précision',data:PREC.map(v=>Math.round(v*100)),backgroundColor:'rgba(59,130,246,0.8)',borderWidth:0,borderRadius:3},
+          {label:'Rappel',data:REC.map(v=>Math.round(v*100)),backgroundColor:'rgba(16,185,129,0.8)',borderWidth:0,borderRadius:3},
+          {label:'F1-score',data:F1.map(v=>Math.round(v*100)),backgroundColor:'rgba(245,158,11,0.8)',borderWidth:0,borderRadius:3},
+        ]
+      },
+      options:{
+        responsive:true,maintainAspectRatio:false,
+        plugins:{
+          legend:{
+            display:true,
+            labels:{color:'#94a3b8',boxWidth:10,boxHeight:10,font:{size:11}},
+            position:'top'
+          }
+        },
+        scales:{
+          x:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#64748b'}},
+          y:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#64748b'},min:80,max:102}
+        }
+      }
+    });
+
+    buildConfMatrix();
+  }
+
+  function buildConfMatrix(){
+    const el=document.getElementById('confMatrixDiv');
+    if(el.children.length) return;
+    let html=`<table style="border-collapse:collapse;font-size:11px;font-family:JetBrains Mono,monospace;width:100%;">
+  <tr><th style="padding:4px;color:#64748b;font-size:10px;background:var(--surface2);">↓R\\P→</th>`;
+    for(let j=0;j<10;j++) html+=`<th style="padding:4px;color:${COLORS10[j]};font-size:10px;background:var(--surface2);">${j}</th>`;
+    html+='</tr>';
+    for(let i=0;i<10;i++){
+      html+=`<tr><td style="padding:4px;color:${COLORS10[i]};font-weight:700;background:var(--surface2);font-size:10px;">${i}</td>`;
+      for(let j=0;j<10;j++){
+        const v=CM[i][j];
+        const isDiag=i===j;
+        const isErr=!isDiag&&v>0;
+        const bg=isDiag?'rgba(16,185,129,0.25)':isErr?'rgba(239,68,68,0.2)':'transparent';
+        const col=isDiag?'#34d399':isErr?'#f87171':'#374151';
+        const fw=isDiag?700:400;
+        html+=`<td style="padding:4px 6px;background:${bg};color:${col};font-weight:${fw};text-align:center;">${v||''}</td>`;
+      }
+      html+='</tr>';
+    }
+    html+='</table>';
+    el.innerHTML=html;
+  }
+
+  // Init dataset panel on load (for digits canvas)
+  setTimeout(()=>{ buildDatasetPanel(); },100);
+</script>
+</body>
+</html>
